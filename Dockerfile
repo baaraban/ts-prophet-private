@@ -1,31 +1,30 @@
 FROM python:3.8-slim-buster
 
 ENV LANG=C.UTF-8 \
-  LC_ALL=C.UTF-8
+  LC_ALL=C.UTF-8 \
+  POETRY_VERSION=1.7.1 \
+  POETRY_NO_INTERACTION=1 \
+  POETRY_VIRTUALENVS_CREATE=false \
+  POETRY_HOME=/opt/poetry \
+  PATH="/opt/poetry/bin:${PATH}"
 
 RUN apt-get update && \
   apt-get install -y --no-install-recommends \
-  curl build-essential \
-  && rm -rf /var/lib/apt/lists/*
+  curl build-essential libffi-dev libssl-dev && \
+  curl -sSL https://install.python-poetry.org | python3 -
 
-RUN useradd -d /home/docker_user -m -s /bin/bash docker_user
+WORKDIR /app
+COPY pyproject.toml poetry.lock ./
+RUN poetry install --no-root --no-dev --no-ansi
+
+RUN apt-get purge -y --auto-remove build-essential && \
+  rm -rf /var/lib/apt/lists/*
+
+RUN adduser --disabled-password --home /home/docker_user --gecos "" docker_user && \
+  chown -R docker_user:docker_user /app
 USER docker_user
 
-RUN mkdir -p /home/docker_user/workspace
-WORKDIR /home/docker_user/workspace
-
-# Install Poetry
-RUN curl -sSL https://raw.githubusercontent.com/python-poetry/install.python-poetry.org/main/install-poetry.py | POETRY_HOME=/home/docker_user/poetry python
-
-ENV PATH="${PATH}:/home/docker_user/.poetry/bin:/home/docker_user/poetry/bin"
-
-COPY pyproject.toml ./
-COPY poetry.lock ./
-
-RUN poetry install --no-root --no-dev
-
-COPY . /home/docker_user/workspace/
+COPY . /app
 
 EXPOSE 8080
-
 ENTRYPOINT ["poetry", "run", "streamlit_prophet", "deploy", "dashboard"]
